@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>franite - Battle Royale 3D</title>
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <style>
+    :root {
+      --bg: #071124;
+      --panel: rgba(11, 19, 38, 0.88);
+      --border: rgba(255, 255, 255, 0.14);
+      --yellow: #facc15;
+      --cyan: #38bdf8;
+      --red: #ef4444;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg); color: var(--text);
+    }
+
+    #scene3d { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; }
+
+    /* SPLASH */
+    #splash {
+      position: fixed; inset: 0; z-index: 120;
+      display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+      padding: 48px 24px;
+      background: radial-gradient(circle at 30% 20%, #1d4ed8, #071124 72%);
+      transition: opacity 0.5s ease, visibility 0.5s ease;
+    }
+    #splash.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+    .splash-title { font-size: 3.4rem; font-weight: 900; letter-spacing: 4px; text-transform: lowercase; }
+    .splash-sub { color: #cbd5e1; margin: 8px 0 18px; }
+    .progress-wrap { width: min(440px, 86vw); height: 10px; background: rgba(255,255,255,0.16); border-radius: 999px; overflow: hidden; }
+    .progress-bar { width: 0%; height: 100%; background: linear-gradient(90deg, var(--cyan), var(--yellow)); }
+    #splashTimer { margin-top: 10px; font-weight: 800; color: var(--yellow); }
+
+    /* AUTH */
+    #authScreen {
+      position: fixed; inset: 0; z-index: 100; display: none;
+      align-items: center; justify-content: center; padding: 20px;
+      background: radial-gradient(circle at top, rgba(14, 165, 233, 0.25), rgba(7, 17, 36, 0.96));
+    }
+    #authScreen.open { display: flex; }
+    .auth-card {
+      width: min(420px, 100%); background: var(--panel); border: 1px solid var(--border);
+      border-radius: 18px; padding: 26px; display: flex; flex-direction: column; gap: 14px;
+      backdrop-filter: blur(12px);
+    }
+    .auth-card h1 { text-align: center; font-size: 2rem; font-weight: 900; letter-spacing: 2px; }
+    .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .auth-tab {
+      padding: 10px; border-radius: 10px; border: 1px solid var(--border);
+      background: rgba(255,255,255,0.06); color: #cbd5e1; font-weight: 800; cursor: pointer;
+    }
+    .auth-tab.active { background: var(--yellow); color: #091022; border-color: transparent; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 0.82rem; color: var(--muted); font-weight: 700; }
+    .field input {
+      padding: 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: rgba(255,255,255,0.08); color: #fff; font-size: 1rem; outline: none;
+    }
+    .btn-primary {
+      padding: 13px; border: none; border-radius: 10px;
+      background: var(--cyan); color: #071124; font-weight: 900; font-size: 1rem; cursor: pointer;
+    }
+    .auth-error {
+      display: none; padding: 11px; border-radius: 10px;
+      background: rgba(239, 68, 68, 0.22); border: 1px solid var(--red);
+      color: #fecaca; font-size: 0.9rem; font-weight: 700;
+    }
+    .auth-error.open { display: block; }
+    .auth-note { font-size: 0.78rem; color: var(--muted); text-align: center; }
+
+    /* LOBBY */
+    #lobbyUI {
+      position: fixed; inset: 0; z-index: 10; display: none;
+      flex-direction: column; justify-content: space-between; pointer-events: none;
+    }
+    #lobbyUI.open { display: flex; }
+
+    .topbar {
+      pointer-events: auto; display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 24px; gap: 12px; flex-wrap: wrap;
+    }
+    .nav-links { display: flex; gap: 8px; flex-wrap: wrap; }
+    .nav-btn {
+      background: transparent; border: none; color: #e2e8f0;
+      padding: 10px 18px; border-radius: 10px; font-weight: 900;
+      letter-spacing: 0.6px; cursor: pointer;
+    }
+    .nav-btn.active { background: #f8fafc; color: #071124; }
+
+    .profile-pill {
+      display: flex; align-items: center; gap: 12px;
+      background: var(--panel); border: 1px solid var(--border);
+      padding: 9px 16px; border-radius: 999px; font-size: 0.9rem; font-weight: 800;
+    }
+    .vbucks { color: var(--cyan); }
+    .btn-logout {
+      background: rgba(255,255,255,0.14); color: #fff; border: none;
+      padding: 4px 10px; border-radius: 999px; font-weight: 700; cursor: pointer;
+    }
+
+    .center-tag {
+      position: fixed; top: 17%; left: 50%; transform: translateX(-50%);
+      text-align: center; pointer-events: none;
+    }
+    .center-tag .name {
+      display: inline-block; background: rgba(4, 9, 20, 0.85);
+      border: 1px solid var(--border); padding: 6px 16px; border-radius: 8px;
+      font-weight: 900; font-size: 1rem;
+    }
+    .center-tag .hint { margin-top: 6px; font-size: 0.86rem; color: #60a5fa; font-weight: 600; }
+
+    .drawer {
+      pointer-events: auto; display: none; position: fixed; right: 24px; top: 82px;
+      width: min(360px, calc(100vw - 48px)); background: var(--panel);
+      border: 1px solid var(--border); border-radius: 16px; padding: 18px;
+      backdrop-filter: blur(12px);
+    }
+    .drawer.open { display: block; }
+    .drawer h3 { font-size: 1.05rem; margin-bottom: 12px; }
+    .skin-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .skin-card {
+      background: rgba(255,255,255,0.06); border: 2px solid transparent;
+      border-radius: 12px; padding: 8px; text-align: center; cursor: pointer; font-size: 0.78rem; font-weight: 700;
+    }
+    .skin-card.equipped { border-color: var(--yellow); }
+    .skin-card.locked { opacity: 0.55; }
+    .swatch { height: 48px; border-radius: 8px; margin-bottom: 6px; }
+    .shop-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px; border-radius: 10px; background: rgba(255,255,255,0.06); margin-bottom: 8px;
+    }
+    .btn-small {
+      padding: 6px 12px; border: none; border-radius: 8px;
+      background: var(--yellow); color: #071124; font-weight: 800; cursor: pointer;
+    }
+    .stat-line { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+
+    .bottom-row {
+      pointer-events: none; display: flex; align-items: flex-end; justify-content: space-between;
+      padding: 24px; gap: 16px;
+    }
+    .play-box {
+      pointer-events: auto; width: 290px; background: var(--panel);
+      border: 1px solid var(--border); border-radius: 16px; padding: 18px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .play-box .title { font-size: 0.85rem; font-weight: 900; letter-spacing: 1px; color: #e2e8f0; }
+    .mode-select {
+      width: 100%; padding: 11px; border-radius: 10px; border: 1px solid var(--border);
+      background: rgba(255,255,255,0.08); color: #fff; font-weight: 700;
+    }
+    .btn-gioca {
+      width: 100%; padding: 15px; border: none; border-radius: 12px;
+      background: var(--yellow); color: #071124; font-size: 1.35rem; font-weight: 900;
+      letter-spacing: 2px; cursor: pointer;
+    }
+    .level-box {
+      pointer-events: auto; min-width: 110px; text-align: center;
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 14px; padding: 12px 18px;
+    }
+    .level-box .lbl { font-size: 0.72rem; font-weight: 800; color: var(--muted); letter-spacing: 1px; }
+    .level-box .val { font-size: 1.65rem; font-weight: 900; color: var(--yellow); line-height: 1.1; }
+
+    /* HUD */
+    #gameHUD { position: fixed; inset: 0; z-index: 20; display: none; pointer-events: none; }
+    #gameHUD.open { display: block; }
+    .hud-top { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; }
+    .hud-pill { background: var(--panel); border: 1px solid var(--border); padding: 8px 16px; border-radius: 999px; font-weight: 800; }
+    .crosshair { position: absolute; top: 50%; left: 50%; width: 18px; height: 18px; transform: translate(-50%, -50%); border: 2px solid rgba(255,255,255,0.85); border-radius: 50%; }
+    .hud-bottom { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); width: min(440px, 90vw); display: flex; flex-direction: column; gap: 8px; }
+    .bar-wrap { height: 14px; background: rgba(0,0,0,0.65); border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+    .bar-sh { width: 100%; height: 100%; background: linear-gradient(90deg, #0284c7, #38bdf8); }
+    .bar-hp { width: 100%; height: 100%; background: linear-gradient(90deg, #22c55e, #86efac); }
+    .killfeed { position: absolute; top: 72px; right: 22px; display: flex; flex-direction: column; gap: 6px; }
+    .kf-item { background: rgba(0,0,0,0.65); border-left: 3px solid var(--yellow); padding: 6px 12px; border-radius: 6px; font-size: 0.82rem; font-weight: 700; }
+
+    /* END MODAL */
+    #endModal {
+      position: fixed; inset: 0; z-index: 110; display: none;
+      align-items: center; justify-content: center; padding: 20px;
+      background: rgba(4, 9, 20, 0.84);
+    }
+    #endModal.open { display: flex; }
+    .end-card {
+      width: min(420px, 100%); background: var(--panel); border: 1px solid var(--border);
+      border-radius: 18px; padding: 26px; text-align: center; display: flex; flex-direction: column; gap: 12px;
+    }
+    .reward-badge { padding: 10px; border-radius: 10px; background: rgba(250,204,21,0.16); border: 1px solid var(--yellow); color: var(--yellow); font-weight: 800; }
+  </style>
+</head>
+<body>
+  <canvas id="scene3d"></canvas>
+
+  <!-- SPLASH -->
+  <section id="splash">
+    <div class="splash-title">franite</div>
+    <div class="splash-sub">Caricamento isola, 6 bot e database...</div>
+    <div class="progress-wrap"><div class="progress-bar" id="splashBar"></div></div>
+    <div id="splashTimer">5.0s</div>
+  </section>
+
+  <!-- AUTH -->
+  <section id="authScreen">
+    <div class="auth-card">
+      <h1>FRANITE</h1>
+      <div class="auth-tabs">
+        <button class="auth-tab active" id="tabLogin" type="button">Sign In</button>
+        <button class="auth-tab" id="tabRegister" type="button">Registrazione</button>
+      </div>
+      <div class="field">
+        <label for="authUser">Nome giocatore (univoco)</label>
+        <input id="authUser" type="text" maxlength="20" placeholder="Es. Giocatore" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="authCode">Codice (min. 8 caratteri o carattere speciale)</label>
+        <input id="authCode" type="password" maxlength="32" placeholder="Es. Ban@1234" />
+      </div>
+      <div class="auth-error" id="authError"></div>
+      <button class="btn-primary" id="authSubmit" type="button">Entra nella Lobby</button>
+      <div class="auth-note">Realtime Database: franite-br-3d (europe-west1)</div>
+    </div>
+  </section>
+
+  <!-- LOBBY -->
+  <section id="lobbyUI">
+    <div class="topbar">
+      <div class="nav-links">
+        <button class="nav-btn active" data-tab="play" type="button">GIOCA</button>
+        <button class="nav-btn" data-tab="locker" type="button">ARMADIETTO</button>
+        <button class="nav-btn" data-tab="shop" type="button">NEGOZIO</button>
+        <button class="nav-btn" data-tab="career" type="button">CARRIERA</button>
+      </div>
+      <div class="profile-pill">
+        <span id="pillName">Giocatore</span>
+        <span class="vbucks" id="pillVBucks">0 V-Bucks</span>
+        <button class="btn-logout" id="btnLogout" type="button">Esci</button>
+      </div>
+    </div>
+
+    <div class="center-tag">
+      <div class="name" id="lobbyName">Giocatore</div>
+      <div class="hint">Trascina il personaggio per ruotarlo</div>
+    </div>
+
+    <div class="drawer" id="drawerLocker">
+      <h3>Armadietto Skin</h3>
+      <div class="skin-grid" id="skinGrid"></div>
+    </div>
+
+    <div class="drawer" id="drawerShop">
+      <h3>Negozio Oggetti</h3>
+      <div class="shop-row">
+        <div><strong>Pacchetto Scudo Extra</strong><br><small style="color:#94a3b8;">+25 Scudo iniziale in partita</small></div>
+        <button class="btn-small" id="btnBuyShield" type="button">300 VB</button>
+      </div>
+      <div class="shop-row">
+        <div><strong>Skin Neon Ops</strong><br><small style="color:#94a3b8;">Sblocco immediato</small></div>
+        <button class="btn-small" id="btnBuyNeon" type="button">800 VB</button>
+      </div>
+    </div>
+
+    <div class="drawer" id="drawerCareer">
+      <h3>Carriera</h3>
+      <div class="stat-line"><span>Livello</span><strong id="carLevel">9</strong></div>
+      <div class="stat-line"><span>Vittorie</span><strong id="carWins">0</strong></div>
+      <div class="stat-line"><span>Partite giocate</span><strong id="carMatches">0</strong></div>
+      <div class="stat-line"><span>Eliminazioni totali</span><strong id="carKills">0</strong></div>
+    </div>
+
+    <div class="bottom-row">
+      <div class="play-box">
+        <div class="title">BATTLE ROYALE 3D</div>
+        <select class="mode-select" id="modeSelect">
+          <option value="zero_build_6">Solo (Zero Build • 6 Bot)</option>
+        </select>
+        <button class="btn-gioca" id="btnGioca" type="button">GIOCA</button>
+      </div>
+      <div class="level-box">
+        <div class="lbl">LIVELLO</div>
+        <div class="val" id="lobbyLevel">9</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- HUD -->
+  <section id="gameHUD">
+    <div class="hud-top">
+      <div class="hud-pill" id="hudAlive">Vivi: 7</div>
+      <div class="hud-pill" id="hudKills">Eliminazioni: 0</div>
+      <div class="hud-pill" id="hudAmmo">Colpi: ∞</div>
+    </div>
+    <div class="crosshair"></div>
+    <div class="killfeed" id="killfeed"></div>
+    <div class="hud-bottom">
+      <div class="bar-wrap"><div class="bar-sh" id="barShield"></div></div>
+      <div class="bar-wrap"><div class="bar-hp" id="barHp"></div></div>
+    </div>
+  </section>
+
+  <!-- END MODAL -->
+  <section id="endModal">
+    <div class="end-card">
+      <h2 id="endTitle">Partita Terminata</h2>
+      <p id="endStats"></p>
+      <div class="reward-badge" id="endReward" style="display:none;"></div>
+      <button class="btn-primary" id="btnBackLobby" type="button">Torna alla Lobby</button>
+    </div>
+  </section>
+
+  <script>
+    const DB_URL = "https://franite-br-3d-default-rtdb.europe-west1.firebasedatabase.app";
+
+    const SKINS = {
+      recruit: {
+        id: "recruit", name: "Recluta Base", css: "linear-gradient(135deg,#3f5d2a,#6b8e23)",
+        shirt: 0x3b4d2b, pants: 0x2f3b24, skin: 0xc29b6b, hair: 0x1e241b, boots: 0x111827, isBanana: false
+      },
+      bannani: {
+        id: "bannani", name: "Bannani", css: "linear-gradient(135deg,#eab308,#fef08a)",
+        shirt: 0xfacc15, pants: 0xca8a04, skin: 0xfde047, hair: 0x713f12, boots: 0x422006, isBanana: true
+      },
+      gold_peely: {
+        id: "gold_peely", name: "Gold Agent Peely", css: "linear-gradient(135deg,#b45309,#fde047)",
+        shirt: 0xd97706, pants: 0x92400e, skin: 0xfbbf24, hair: 0x451a03, boots: 0x1f2937, isBanana: true
+      },
+      neon_ops: {
+        id: "neon_ops", name: "Neon Ops", css: "linear-gradient(135deg,#0284c7,#22d3ee)",
+        shirt: 0x0ea5e9, pants: 0x0f172a, skin: 0xbae6fd, hair: 0x38bdf8, boots: 0x020617, isBanana: false
+      }
+    };
+
+    const state = {
+      authMode: "login",
+      user: null,
+      inMatch: false,
+      pointerLocked: false,
+      draggingLobby: false,
+      lastDragX: 0,
+      hp: 100,
+      shield: 100,
+      kills: 0,
+      lastShot: 0,
+      keys: {},
+      yaw: 0,
+      pitch: 0,
+      velY: 0,
+      grounded: true,
+      bots: [],
+      projectiles: [],
+      sparks: []
+    };
+
+    function sanitizeKey(name) {
+      return name.trim().toLowerCase().replace(/[.#$[\]]/g, "_");
+    }
+    function isValidCode(code) {
+      return code.length >= 8 || /[^a-zA-Z0-9]/.test(code);
+    }
+
+    async function dbGet(path) {
+      const r = await fetch(`${DB_URL}/${path}.json`);
+      if (!r.ok) throw new Error("Errore di rete con Realtime Database.");
+      return r.json();
+    }
+    async function dbSet(path, data) {
+      const r = await fetch(`${DB_URL}/${path}.json`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data)
+      });
+      if (!r.ok) throw new Error("Errore nel salvataggio su Realtime Database.");
+      return r.json();
+    }
+
+    function showErr(msg) {
+      const el = document.getElementById("authError");
+      el.textContent = msg;
+      el.classList.add("open");
+    }
+    function clearErr() {
+      const el = document.getElementById("authError");
+      el.textContent = "";
+      el.classList.remove("open");
+    }
+
+    // THREE.JS SCENE
+    const canvas = document.getElementById("scene3d");
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x071124);
+    scene.fog = new THREE.FogExp2(0x071124, 0.008);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 260);
+    scene.add(new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 1.15));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.35);
+    dirLight.position.set(28, 45, 22);
+    scene.add(dirLight);
+
+    const arenaFloor = new THREE.Mesh(
+      new THREE.CircleGeometry(115, 64),
+      new THREE.MeshStandardMaterial({ color: 0x0d1b33, roughness: 0.92 })
+    );
+    arenaFloor.rotation.x = -Math.PI / 2;
+    scene.add(arenaFloor);
+
+    const pedestal = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.6, 2.85, 0.45, 48),
+      new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.35, metalness: 0.15 })
+    );
+    pedestal.position.set(0, 0.22, 0);
+    scene.add(pedestal);
+
+    // Muri/ostacoli con hitbox reale per fermare i proiettili
+    const walls = [];
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2;
+      const dist = 20 + (i % 3) * 16;
+      const w = 4.5, h = 3.6, d = 4.5;
+      const x = Math.cos(ang) * dist;
+      const z = Math.sin(ang) * dist;
+      const block = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0x1e293b : 0x273549 })
+      );
+      block.position.set(x, h / 2, z);
+      scene.add(block);
+      walls.push({
+        minX: x - w / 2, maxX: x + w / 2,
+        minY: 0, maxY: h,
+        minZ: z - d / 2, maxZ: z + d / 2
+      });
+    }
+
+    function hitWall(pos) {
+      for (const w of walls) {
+        if (
+          pos.x >= w.minX && pos.x <= w.maxX &&
+          pos.y >= w.minY && pos.y <= w.maxY &&
+          pos.z >= w.minZ && pos.z <= w.maxZ
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function spawnSpark(pos, color = 0xfacc15) {
+      const m = new THREE.Mesh(
+        new THREE.SphereGeometry(0.22, 6, 6),
+        new THREE.MeshBasicMaterial({ color })
+      );
+      m.position.copy(pos);
+      scene.add(m);
+      state.sparks.push({ mesh: m, life: 0.16 });
+    }
+
+    function createVoxelCharacter(skinCfg) {
+      const group = new THREE.Group();
+      const mats = {
+        shirt: new THREE.MeshStandardMaterial({ color: skinCfg.shirt, roughness: 0.75 }),
+        pants: new THREE.MeshStandardMaterial({ color: skinCfg.pants, roughness: 0.8 }),
+        skin: new THREE.MeshStandardMaterial({ color: skinCfg.skin, roughness: 0.7 }),
+        hair: new THREE.MeshStandardMaterial({ color: skinCfg.hair, roughness: 0.8 }),
+        boots: new THREE.MeshStandardMaterial({ color: skinCfg.boots, roughness: 0.85 })
+      };
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.15, 0.55), mats.shirt);
+      torso.position.y = 1.62;
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.82, 0.82), mats.skin);
+      head.position.y = 2.62;
+
+      const hair = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.28, 0.86), mats.hair);
+      hair.position.y = 2.94;
+
+      const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.12, 0.44), mats.skin);
+      leftArm.position.set(-0.72, 1.62, 0);
+
+      const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.12, 0.44), mats.skin);
+      rightArm.position.set(0.72, 1.62, 0);
+
+      const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.92, 0.46), mats.pants);
+      leftLeg.position.set(-0.24, 0.6, 0);
+
+      const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.92, 0.46), mats.pants);
+      rightLeg.position.set(0.24, 0.6, 0);
+
+      const lBoot = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.25, 0.54), mats.boots);
+      lBoot.position.set(-0.24, 0.12, 0.04);
+
+      const rBoot = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.25, 0.54), mats.boots);
+      rBoot.position.set(0.24, 0.12, 0.04);
+
+      // Punta/curva banana per Bannani e Gold Agent Peely
+      const bananaTip = new THREE.Mesh(
+        new THREE.ConeGeometry(0.32, 0.65, 8),
+        new THREE.MeshStandardMaterial({ color: 0x3f2305, roughness: 0.9 })
+      );
+      bananaTip.position.set(0, 3.35, 0.12);
+      bananaTip.rotation.x = 0.25;
+      bananaTip.visible = false;
+
+      group.add(torso, head, hair, leftArm, rightArm, leftLeg, rightLeg, lBoot, rBoot, bananaTip);
+      group.userData.mats = mats;
+      group.userData.bananaTip = bananaTip;
+      return group;
+    }
+
+    function applySkin(rig, skinId) {
+      const cfg = SKINS[skinId] || SKINS.recruit;
+      const m = rig?.userData?.mats;
+      if (!m) return;
+      m.shirt.color.setHex(cfg.shirt);
+      m.pants.color.setHex(cfg.pants);
+      m.skin.color.setHex(cfg.skin);
+      m.hair.color.setHex(cfg.hair);
+      m.boots.color.setHex(cfg.boots);
+      if (rig.userData.bananaTip) rig.userData.bananaTip.visible = Boolean(cfg.isBanana);
+    }
+
+    const playerRig = createVoxelCharacter(SKINS.recruit);
+    playerRig.position.set(0, 0.45, 0);
+    scene.add(playerRig);
+
+    function syncProfileUI() {
+      if (!state.user) return;
+      const u = state.user;
+      document.getElementById("pillName").textContent = u.username;
+      document.getElementById("pillVBucks").textContent = `${u.vbucks || 0} V-Bucks`;
+      document.getElementById("lobbyName").textContent = u.username;
+      document.getElementById("lobbyLevel").textContent = u.level || 9;
+      document.getElementById("carLevel").textContent = u.level || 9;
+      document.getElementById("carWins").textContent = u.wins || 0;
+      document.getElementById("carMatches").textContent = u.matches || 0;
+      document.getElementById("carKills").textContent = u.kills || 0;
+      applySkin(playerRig, u.equippedSkin || "recruit");
+      renderLocker();
+    }
+
+    function renderLocker() {
+      const grid = document.getElementById("skinGrid");
+      grid.innerHTML = "";
+      const unlocked = state.user?.unlockedSkins || { recruit: true };
+      const equipped = state.user?.equippedSkin || "recruit";
+
+      Object.values(SKINS).forEach((s) => {
+        const ok = Boolean(unlocked[s.id]);
+        const el = document.createElement("div");
+        el.className = `skin-card ${equipped === s.id ? "equipped" : ""} ${!ok ? "locked" : ""}`;
+        el.innerHTML = `<div class="swatch" style="background:${s.css}"></div><div>${s.name}</div><div style="font-size:0.68rem;color:#cbd5e1;margin-top:2px;">${ok ? "Equipaggia" : "Bloccata"}</div>`;
+        el.addEventListener("click", async () => {
+          if (!ok || !state.user) return;
+          state.user.equippedSkin = s.id;
+          syncProfileUI();
+          await dbSet(`users/${state.user.key}/equippedSkin`, s.id);
+        });
+        grid.appendChild(el);
+      });
+    }
+
+    // AUTH
+    document.getElementById("tabLogin").addEventListener("click", () => {
+      state.authMode = "login";
+      document.getElementById("tabLogin").classList.add("active");
+      document.getElementById("tabRegister").classList.remove("active");
+      document.getElementById("authSubmit").textContent = "Entra nella Lobby";
+      clearErr();
+    });
+    document.getElementById("tabRegister").addEventListener("click", () => {
+      state.authMode = "register";
+      document.getElementById("tabRegister").classList.add("active");
+      document.getElementById("tabLogin").classList.remove("active");
+      document.getElementById("authSubmit").textContent = "Crea Account";
+      clearErr();
+    });
+
+    document.getElementById("authSubmit").addEventListener("click", async () => {
+      clearErr();
+      const username = document.getElementById("authUser").value.trim();
+      const code = document.getElementById("authCode").value;
+      const key = sanitizeKey(username);
+      if (username.length < 3) return showErr("Inserisci un nome giocatore di almeno 3 caratteri.");
+      if (!isValidCode(code)) return showErr("Il codice deve avere almeno 8 caratteri o un carattere speciale.");
+
+      try {
+        const existing = await dbGet(`users/${key}`);
+        if (state.authMode === "register") {
+          if (existing) return showErr("Questo nome giocatore è già stato usato.");
+          const profile = {
+            username, code, level: 9, vbucks: 0, wins: 0, matches: 0, kills: 0,
+            bonusShield: 0, equippedSkin: "recruit", unlockedSkins: { recruit: true }
+          };
+          await dbSet(`users/${key}`, profile);
+          state.user = { key, ...profile };
+        } else {
+          if (!existing) return showErr("il vostro accont non e stato trovato. Controlla il nome o registrati.");
+          if (existing.code !== code) return showErr("Codice errato per questo account.");
+          state.user = { key, ...existing };
+        }
+        document.getElementById("authScreen").classList.remove("open");
+        document.getElementById("lobbyUI").classList.add("open");
+        syncProfileUI();
+      } catch (e) {
+        showErr(e.message || "Errore di connessione.");
+      }
+    });
+
+    document.getElementById("btnLogout").addEventListener("click", () => {
+      state.user = null;
+      document.getElementById("lobbyUI").classList.remove("open");
+      document.getElementById("authScreen").classList.add("open");
+    });
+
+    // NAV TABS
+    document.querySelectorAll(".nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const t = btn.dataset.tab;
+        document.getElementById("drawerLocker").classList.toggle("open", t === "locker");
+        document.getElementById("drawerShop").classList.toggle("open", t === "shop");
+        document.getElementById("drawerCareer").classList.toggle("open", t === "career");
+      });
+    });
+
+    document.getElementById("btnBuyShield").addEventListener("click", async () => {
+      if (!state.user || (state.user.vbucks || 0) < 300) return;
+      state.user.vbucks -= 300;
+      state.user.bonusShield = 25;
+      syncProfileUI();
+      await dbSet(`users/${state.user.key}`, state.user);
+    });
+
+    document.getElementById("btnBuyNeon").addEventListener("click", async () => {
+      if (!state.user || (state.user.vbucks || 0) < 800) return;
+      state.user.vbucks -= 800;
+      state.user.unlockedSkins = state.user.unlockedSkins || { recruit: true };
+      state.user.unlockedSkins.neon_ops = true;
+      syncProfileUI();
+      await dbSet(`users/${state.user.key}`, state.user);
+    });
+
+    // BOTS & MATCH
+    function spawnBots(count = 6) {
+      state.bots.forEach((b) => scene.remove(b.mesh));
+      state.bots = [];
+      const palette = [SKINS.bannani, SKINS.neon_ops, SKINS.gold_peely];
+      for (let i = 0; i < count; i++) {
+        const cfg = palette[i % palette.length];
+        const mesh = createVoxelCharacter(cfg);
+        applySkin(mesh, cfg.id);
+        const ang = (i / count) * Math.PI * 2;
+        const r = 24 + (i % 2) * 14;
+        mesh.position.set(Math.cos(ang) * r, 0, Math.sin(ang) * r);
+        scene.add(mesh);
+        state.bots.push({
+          id: `Bot_${i + 1}`, mesh, hp: 100, alive: true,
+          cooldown: 0.7 + Math.random(), dir: Math.random() * Math.PI * 2, dirTimer: 1.2 + Math.random() * 2
+        });
+      }
+    }
+
+    function pushKillfeed(txt) {
+      const f = document.getElementById("killfeed");
+      const d = document.createElement("div");
+      d.className = "kf-item";
+      d.textContent = txt;
+      f.prepend(d);
+      setTimeout(() => d.remove(), 3500);
+    }
+
+    function spawnProjectile(origin, dir, owner) {
+      const m = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 6, 6),
+        new THREE.MeshBasicMaterial({ color: owner === "player" ? 0xfacc15 : 0xf87171 })
+      );
+      m.position.copy(origin);
+      scene.add(m);
+      state.projectiles.push({ mesh: m, dir: dir.clone().normalize(), speed: 68, owner, life: 1.5 });
+    }
+
+    function shootPlayer() {
+      if (!state.inMatch) return;
+      const now = performance.now();
+      if (now - state.lastShot < 140) return;
+      state.lastShot = now;
+      const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(state.pitch, state.yaw, 0, "YXZ"));
+      spawnProjectile(camera.position.clone().addScaledVector(dir, 1.2), dir, "player");
+      updateHUD();
+    }
+
+    function updateHUD() {
+      const aliveBots = state.bots.filter((b) => b.alive).length;
+      document.getElementById("hudAlive").textContent = `Vivi: ${aliveBots + (state.hp > 0 ? 1 : 0)}`;
+      document.getElementById("hudKills").textContent = `Eliminazioni: ${state.kills}`;
+      document.getElementById("hudAmmo").textContent = `Colpi: ∞`;
+      document.getElementById("barHp").style.width = `${Math.max(0, state.hp)}%`;
+      document.getElementById("barShield").style.width = `${Math.max(0, Math.min(100, state.shield))}%`;
+    }
+
+    async function finishMatch(victory) {
+      state.inMatch = false;
+      document.exitPointerLock?.();
+      document.getElementById("gameHUD").classList.remove("open");
+      pedestal.visible = true;
+
+      const rewardEl = document.getElementById("endReward");
+      let rewardText = "";
+
+      if (state.user) {
+        state.user.matches = (state.user.matches || 0) + 1;
+        state.user.kills = (state.user.kills || 0) + state.kills;
+        state.user.vbucks = (state.user.vbucks || 0) + (victory ? 150 : 50);
+        state.user.level = (state.user.level || 9) + (victory ? 1 : 0);
+        state.user.unlockedSkins = state.user.unlockedSkins || { recruit: true };
+
+        if (!state.user.unlockedSkins.bannani) {
+          state.user.unlockedSkins.bannani = true;
+          rewardText = "Sbloccata la skin BANNANI (prima partita completata)!";
+        }
+        if (victory) {
+          state.user.wins = (state.user.wins || 0) + 1;
+          if (!state.user.unlockedSkins.gold_peely) {
+            state.user.unlockedSkins.gold_peely = true;
+            rewardText = "VITTORIA! Sbloccate BANNANI e GOLD AGENT PEELY!";
+          }
+        }
+        await dbSet(`users/${state.user.key}`, state.user);
+        syncProfileUI();
+      }
+
+      document.getElementById("endTitle").textContent = victory ? "VITTORIA REALE!" : "ELIMINATO";
+      document.getElementById("endStats").textContent = `Eliminazioni: ${state.kills}`;
+      if (rewardText) { rewardEl.textContent = rewardText; rewardEl.style.display = "block"; }
+      else { rewardEl.style.display = "none"; }
+      document.getElementById("endModal").classList.add("open");
+    }
+
+    document.getElementById("btnGioca").addEventListener("click", () => {
+      if (!state.user) return;
+      state.inMatch = true;
+      state.hp = 100;
+      state.shield = Math.min(100, 100 + (state.user.bonusShield || 0));
+      state.kills = 0;
+      state.velY = 0;
+      state.grounded = true;
+      pedestal.visible = false;
+      playerRig.position.set(0, 0, 0);
+      playerRig.rotation.set(0, 0, 0);
+      spawnBots(6);
+      document.getElementById("lobbyUI").classList.remove("open");
+      document.getElementById("gameHUD").classList.add("open");
+      updateHUD();
+      canvas.requestPointerLock?.();
+    });
+
+    document.getElementById("btnBackLobby").addEventListener("click", () => {
+      document.getElementById("endModal").classList.remove("open");
+      document.getElementById("lobbyUI").classList.add("open");
+      playerRig.position.set(0, 0.45, 0);
+      playerRig.rotation.set(0, 0, 0);
+      state.yaw = 0;
+      state.pitch = 0;
+    });
+
+    // CONTROLS
+    window.addEventListener("keydown", (e) => {
+      state.keys[e.code] = true;
+      if (e.code === "Space" && state.inMatch && state.grounded) { state.velY = 9.5; state.grounded = false; }
+    });
+    window.addEventListener("keyup", (e) => { state.keys[e.code] = false; });
+
+    document.addEventListener("pointerlockchange", () => {
+      state.pointerLocked = document.pointerLockElement === canvas;
+    });
+
+    canvas.addEventListener("mousedown", (e) => {
+      if (!state.inMatch) {
+        state.draggingLobby = true;
+        state.lastDragX = e.clientX;
+        return;
+      }
+      if (!state.pointerLocked) { canvas.requestPointerLock?.(); return; }
+      if (e.button === 0) shootPlayer();
+    });
+
+    window.addEventListener("mouseup", () => { state.draggingLobby = false; });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!state.inMatch) {
+        if (state.draggingLobby) {
+          playerRig.rotation.y += (e.clientX - state.lastDragX) * 0.012;
+          state.lastDragX = e.clientX;
+        }
+        return;
+      }
+      if (!state.pointerLocked) return;
+      state.yaw -= e.movementX * 0.0022;
+      state.pitch = Math.max(-1.1, Math.min(1.1, state.pitch - e.movementY * 0.0022));
+    });
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // SPLASH 5s
+    const t0 = performance.now();
+    function tickSplash(now) {
+      const el = now - t0;
+      document.getElementById("splashBar").style.width = `${Math.min(100, (el / 5000) * 100)}%`;
+      document.getElementById("splashTimer").textContent = `${Math.max(0, (5000 - el) / 1000).toFixed(1)}s`;
+      if (el < 5000) requestAnimationFrame(tickSplash);
+      else {
+        document.getElementById("splash").classList.add("hidden");
+        document.getElementById("authScreen").classList.add("open");
+      }
+    }
+    requestAnimationFrame(tickSplash);
+
+    // LOOP
+    let last = performance.now();
+    function animate(now) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+
+      if (!state.inMatch) {
+        camera.position.set(0, 2.55, 6.9);
+        camera.lookAt(0, 1.85, 0);
+      } else {
+        const speed = (state.keys["ShiftLeft"] || state.keys["ShiftRight"]) ? 13.5 : 8.5;
+        const forward = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+        const right = new THREE.Vector3(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+        const move = new THREE.Vector3();
+        if (state.keys["KeyW"]) move.add(forward);
+        if (state.keys["KeyS"]) move.sub(forward);
+        if (state.keys["KeyD"]) move.add(right);
+        if (state.keys["KeyA"]) move.sub(right);
+        if (move.lengthSq() > 0) move.normalize().multiplyScalar(speed * dt);
+
+        playerRig.position.add(move);
+        state.velY -= 24 * dt;
+        playerRig.position.y += state.velY * dt;
+        if (playerRig.position.y <= 0) { playerRig.position.y = 0; state.velY = 0; state.grounded = true; }
+
+        const d = Math.hypot(playerRig.position.x, playerRig.position.z);
+        if (d > 102) { playerRig.position.x *= 102 / d; playerRig.position.z *= 102 / d; }
+
+        playerRig.rotation.y = state.yaw;
+        camera.position.set(playerRig.position.x, playerRig.position.y + 2.5, playerRig.position.z);
+        camera.rotation.order = "YXZ";
+        camera.rotation.y = state.yaw;
+        camera.rotation.x = state.pitch;
+
+        const alive = state.bots.filter((b) => b.alive);
+        alive.forEach((bot) => {
+          bot.dirTimer -= dt;
+          if (bot.dirTimer <= 0) { bot.dir = Math.random() * Math.PI * 2; bot.dirTimer = 1.2 + Math.random() * 2; }
+          bot.mesh.position.x += Math.cos(bot.dir) * 4.2 * dt;
+          bot.mesh.position.z += Math.sin(bot.dir) * 4.2 * dt;
+
+          const other = alive.find((o) => o !== bot && o.mesh.position.distanceTo(bot.mesh.position) < 34);
+          const distP = bot.mesh.position.distanceTo(playerRig.position);
+          const target = other && Math.random() < 0.55 ? other.mesh.position : playerRig.position;
+          bot.mesh.lookAt(target.x, 0, target.z);
+
+          bot.cooldown -= dt;
+          if (bot.cooldown <= 0 && (distP < 48 || other)) {
+            bot.cooldown = 1.1 + Math.random() * 1.1;
+            const orig = bot.mesh.position.clone().add(new THREE.Vector3(0, 1.6, 0));
+            spawnProjectile(orig, target.clone().add(new THREE.Vector3(0, 1.5, 0)).sub(orig), bot.id);
+          }
+        });
+
+        for (let i = state.projectiles.length - 1; i >= 0; i--) {
+          const p = state.projectiles[i];
+          p.mesh.position.addScaledVector(p.dir, p.speed * dt);
+          p.life -= dt;
+
+          let remove = p.life <= 0;
+
+          if (!remove && hitWall(p.mesh.position)) {
+            spawnSpark(p.mesh.position, p.owner === "player" ? 0xfacc15 : 0xf87171);
+            remove = true;
+          }
+
+          if (!remove && p.owner === "player") {
+            for (const bot of state.bots) {
+              if (!bot.alive) continue;
+              if (p.mesh.position.distanceTo(bot.mesh.position.clone().add(new THREE.Vector3(0, 1.6, 0))) < 1.35) {
+                bot.hp -= 35; remove = true;
+                spawnSpark(p.mesh.position, 0xfacc15);
+                if (bot.hp <= 0) {
+                  bot.alive = false; scene.remove(bot.mesh); state.kills++;
+                  pushKillfeed(`${state.user?.username || "Tu"} ha eliminato ${bot.id}`);
+                }
+                break;
+              }
+            }
+          } else if (!remove) {
+            for (const bot of state.bots) {
+              if (!bot.alive || bot.id === p.owner) continue;
+              if (p.mesh.position.distanceTo(bot.mesh.position.clone().add(new THREE.Vector3(0, 1.6, 0))) < 1.25) {
+                bot.hp -= 22; remove = true;
+                if (bot.hp <= 0) { bot.alive = false; scene.remove(bot.mesh); pushKillfeed(`${p.owner} ha eliminato ${bot.id}`); }
+                break;
+              }
+            }
+            if (!remove && p.mesh.position.distanceTo(playerRig.position.clone().add(new THREE.Vector3(0, 1.6, 0))) < 1.2) {
+              remove = true;
+              let dmg = 10;
+              if (state.shield > 0) { const ab = Math.min(state.shield, dmg); state.shield -= ab; dmg -= ab; }
+              state.hp -= dmg;
+              if (state.hp <= 0) { state.hp = 0; updateHUD(); finishMatch(false); }
+            }
+          }
+
+          if (remove) { scene.remove(p.mesh); state.projectiles.splice(i, 1); }
+        }
+
+        for (let i = state.sparks.length - 1; i >= 0; i--) {
+          const s = state.sparks[i];
+          s.life -= dt;
+          s.mesh.scale.multiplyScalar(0.88);
+          if (s.life <= 0) { scene.remove(s.mesh); state.sparks.splice(i, 1); }
+        }
+
+        updateHUD();
+        if (state.inMatch && state.bots.every((b) => !b.alive)) finishMatch(true);
+      }
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+    }
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
